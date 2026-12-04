@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
+import scipy.linalg
 import tequila as tq
+from openfermion import FermionOperator, get_sparse_operator, hermitian_conjugated
 
 import spex_tequila as spex
 
@@ -100,7 +102,36 @@ class TestSpexExcitations:
         for initial, term in [
             ({fock(0): 1.0}, spex.FermionTerm([0], [0], 1.0j)),
             ({fock(0, 1): 1.0}, spex.FermionTerm([0, 1], [0, 1], 1.0j)),
-            ({fock(0, 1): 1.0}, spex.FermionTerm([0, 1], [2, 1], 1.0j)),
         ]:
             result = spex.apply_fermion_excitation(initial, term, theta)
             assert_states_match(initial, result)
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        spex.FermionTerm([2, 1], [1, 0], 1.0j),  # hop 0 -> 2 only if mode 1 is occupied
+        spex.FermionTerm([7, 3], [3, 1], 0.1 + 0.2j),
+        spex.FermionTerm([5, 3, 1], [1, 4, 0], -0.3j),
+        spex.FermionTerm([3, 1], [1, 3], 0.7),  # all modes shared: diagonal
+        spex.FermionTerm([1, 2], [1, 2], 0.3 - 0.4j),
+    ],
+)
+def test_shared_modes_match_exact(term):
+    # modes in both creation_idx and annihilation_idx act as number operators
+    n, theta = 8, 0.9
+    A = FermionOperator(term.to_fermion_string(), term.weight)
+    G = get_sparse_operator(A + hermitian_conjugated(A), n_qubits=n).toarray()
+    U = scipy.linalg.expm(-0.5j * theta * G)
+    rng = np.random.default_rng(1)
+    amplitudes = rng.normal(size=2**n) + 1j * rng.normal(size=2**n)
+    state = {k: complex(v) for k, v in enumerate(amplitudes / np.linalg.norm(amplitudes))}
+    # openfermion puts mode 0 in the most significant bit, spex in the least
+    flip = lambda k: int(format(k, f"0{n}b")[::-1], 2)
+    psi = np.zeros(2**n, complex)
+    for k, v in state.items():
+        psi[flip(k)] = v
+    expected = {flip(i): a for i, a in enumerate(U @ psi) if abs(a) > 1e-12}
+    result = spex.apply_fermion_excitation(state, term, theta)
+    for k in set(expected) | set(result):
+        assert abs(result.get(k, 0) - expected.get(k, 0)) < 1e-10
