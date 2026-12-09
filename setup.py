@@ -13,7 +13,7 @@ ext_modules = [
 
 setup(
     name="spex-tequila",
-    version="1.1.2",
+    version="1.1.3",
     author="Michael Lang, Julian Bauer and spex developer",
     author_email="",
     url="https://github.com/tequilahub/spex",

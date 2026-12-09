@@ -1,8 +1,9 @@
+import cmath
 import unittest
 
 import spex_tequila as spex
 
-from tests.helpers import S2, PI, PI_2, assert_state_dicts_almost_equal, fock
+from tests.helpers import S2, PI, PI_2, PI_4, assert_state_dicts_almost_equal, fock
 
 
 class TestFermionExcitation(unittest.TestCase):
@@ -90,3 +91,19 @@ class TestFermionExcitation(unittest.TestCase):
             {fock(0): S2, fock(1): S2 * 1.0j}, spex.FermionTerm([0], [1], 1.0j), PI_2
         )
         assert_state_dicts_almost_equal(result, {fock(0): 0.5 + 0.5j, fock(1): -0.5 + 0.5j})
+
+    def test_number_term_phase(self):
+        # A = n_0 with real weight 0.5: G = n_0, so |1> gets exp(-i*theta/2)
+        result = spex.apply_fermion_excitation(
+            {fock(): S2, fock(0): S2}, spex.FermionTerm([0], [0], 0.5), PI_2
+        )
+        assert_state_dicts_almost_equal(
+            result, {fock(): S2, fock(0): S2 * cmath.exp(-1.0j * PI_4)}
+        )
+
+    def test_conditioned_hop_needs_condition(self):
+        # a+_1 a+_2 a_1 a_0 hops 0 -> 2 only with mode 1 occupied
+        result = spex.apply_fermion_excitation(
+            {fock(0): 1.0}, spex.FermionTerm([2, 1], [1, 0], 1.0j), PI_2
+        )
+        assert_state_dicts_almost_equal(result, {fock(0): 1.0})
